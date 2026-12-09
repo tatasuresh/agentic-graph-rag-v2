@@ -70,3 +70,11 @@ are now wrong). r2-pub-048 is on the boundary between `answered` and `partial` f
 unverified estimates. Latency did not improve although the call count fell: the mean TigerGraph call was slower in this run
 (1.6 s against 1.0 s in B) and the model turns are unchanged at 4.9 per question, so the extra time is Savanna response time, not
 the code. The remaining time is model turns (12.7 s of 25.6 s) and TigerGraph calls (11.3 s).
+
+## Batch D (final submission runs)
+
+`./run.sh` with `WORKERS=1` on the public and hidden sets; public 45/50 (90.0%) under the `claude-opus-5-5` judge, status accuracy 98%,
+mean fact F1 0.987. The first public attempt had one system failure (a local DNS outage while calling the model API, question
+r2-pub-015); it was recorded as an `error` line with its trace, `--rerun-failed` was fixed to carry the failed attempt's trace, and
+the whole public set was re-run for clean files. The hidden run used the code before that fix, which only affects the re-run
+path. Price date 2026-12-10 was added to `metrics.json` and the run manifests after the runs.

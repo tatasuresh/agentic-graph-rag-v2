@@ -70,7 +70,7 @@ def summarise(path, accuracy=None, method=None, detail=None):
         "embed_tokens_total": emb,
         "cached_input_tokens_total": sum(s.get("cached_tokens", 0) for r in rows for s in r["trace"]),
         "cost_usd_total": round((tin - emb) / 1e6 * pin + emb / 1e6 * pemb + tout / 1e6 * pout, 4),
-        "price_usd_per_m_tokens": {"input": pin, "output": pout, "embedding": pemb}})
+        "price_usd_per_m_tokens": {"input": pin, "output": pout, "embedding": pemb, "as_of": os.environ.get("PRICE_AS_OF") or "unspecified"}})
     return out
 
 if __name__ == "__main__":

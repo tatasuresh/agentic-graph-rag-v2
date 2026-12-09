@@ -98,12 +98,35 @@ the gap checked for `partial`, citations against the reference documents) and re
 reason. Set `JUDGE_MODEL` to a model other than the system model (a `claude-*` model uses the Anthropic API and `ANTHROPIC_API_KEY`; judging only, never answering); if unset the report says the judge is not independent.
 Reviewed overrides go in `eval/manual_adjudication.json`. Hidden accuracy is `null`.
 
-## Measured efficiency
+## Measured results
 
-Development run on the 50 public questions (`results/dev_run5.jsonl`, 4 parallel workers, development judge 49/50): mean 28.7k
-tokens per question (27.4k input, 1.2k output), mean latency 21.3 s, 10.7 trace steps per question. Latency under parallel
-workers includes contention; the submission runs use `WORKERS=1`. These are development numbers: the final figures, with cost
-from the dated prices in `.env`, are in `metrics.json` and the run manifests of the submitted runs.
+The two submitted runs (`answers_public.jsonl`, `answers_hidden.jsonl`), one worker, same settings (the hidden run predates a fix to `--rerun-failed`, a path neither run used); every figure below is
+recomputed from the answer files by `metrics.py` and written to `metrics.json`.
+
+| | Public (50) | Hidden (50) |
+|---|---|---|
+| Accuracy | **90.0%** (45/50, see below) | scored by the organisers |
+| Statuses answered / partial / not_in_corpus | 45 / 1 / 4 | 44 / 1 / 5 |
+| Tokens per question (input + output) | 24.7k (1.18M + 0.05M in total) | 32.7k (1.57M + 0.07M in total) |
+| LLM calls, TigerGraph calls, trace steps per question | 5.0, 6.9, 17.7 | 5.5, 7.8, 19.5 |
+| Latency mean / p50 / p95 | 14.7 s / 13.6 s / 29.8 s | 19.0 s / 16.2 s / 36.9 s |
+| Wall-clock time of the run | 737 s | 952 s |
+| Cost (chat and embedding tokens at the prices below) | USD 1.08 | USD 1.42 |
+| Prompt tokens served from the provider's implicit cache | 386k | 629k |
+| Answers with a substantive TigerGraph step | 50 | 50 |
+
+Prices: USD 0.75 per million input tokens, 3.75 per million output tokens, 0.15 per million embedding tokens, as configured in
+`.env` and dated 2026-12-10 (`PRICE_AS_OF`). The date was added to the metrics and run manifests after the runs; the prices
+themselves are the ones the runs used. Embedding tokens are estimated (about 4 characters per token) because the embedding API
+reports no usage. Cached tokens are counted in the input totals and are not discounted in the cost.
+
+**How the public accuracy was measured.** `eval/judge_round2.py`, with `claude-opus-5-5` (Anthropic, a different provider from the
+system) judging per fact: the status is compared in code, the reference answer is split into atomic facts, and the answer must
+have recall and precision 1 (and, for `partial`, state the missing part). All 50 questions are scored. The five misses:
+r2-pub-013 adds team medals the reference lacks; r2-pub-040, 041 and 045 omit a detail the reference includes (nationality, a
+date, the nations count); r2-pub-048 returns `answered` where the reference is `partial`. Across three runs of near-identical code
+the score was 94%, 94% and 90%: model output and the judge both vary, so treat the figure as about 90 to 94%. Details by question
+style and failure reason are in `answers_public.accuracy.json` and `metrics.json`.
 
 ## Reproducibility and limits
 

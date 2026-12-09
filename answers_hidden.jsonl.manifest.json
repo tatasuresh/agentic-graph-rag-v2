@@ -22,7 +22,8 @@
     "input": "0.75",
     "output": "3.75",
     "embedding": "0.15",
-    "as_of": "unspecified"
+    "as_of": "2026-12-10",
+    "note": "as_of added after the run: the prices configured in .env when the run was made, dated 2026-12-10"
   },
   "build": {
     "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
