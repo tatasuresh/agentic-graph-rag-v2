@@ -1,0 +1,148 @@
+// Installed queries behind the agent tools (ingest/install_queries.py substitutes @G@ with the graph name).
+// Medals: MEDAL(Event -> Athlete, medal, noc); reverse MEDAL_OF(Athlete -> Event, medal, noc).
+// Events: Event.sport, games, year, season, event (e.g. "Men's +100 kg"), competitors, nations (-1 = unknown).
+
+CREATE OR REPLACE QUERY medals_by_nation(STRING sport, STRING games) FOR GRAPH @G@ SYNTAX V1 {
+  // For one sport at one Games: per medal type, nation (NOC) -> the events it medalled in.
+  // Counted from MEDAL edges (one per event and athlete or team), so each award is counted once.
+  MapAccum<STRING, SetAccum<STRING>> @@gold, @@silver, @@bronze;
+  SumAccum<INT> @@n_events;
+  Ev = SELECT e FROM Event:e WHERE e.sport == sport AND e.games == games ACCUM @@n_events += 1;
+  A = SELECT a FROM Ev:e -(MEDAL:m)-> Athlete:a
+      ACCUM CASE WHEN m.medal == "gold" THEN @@gold += (m.noc -> e.doc_id)
+                 WHEN m.medal == "silver" THEN @@silver += (m.noc -> e.doc_id)
+                 WHEN m.medal == "bronze" THEN @@bronze += (m.noc -> e.doc_id) END;
+  PRINT @@n_events AS events_in_sport, @@gold AS gold, @@silver AS silver, @@bronze AS bronze;
+}
+
+CREATE OR REPLACE QUERY event_series(STRING sport, STRING season = "") FOR GRAPH @G@ SYNTAX V1 {
+  // Every event of one sport (optionally one season) with nations, competitors, venue, date and gold medallists.
+  // The same event is spelled differently across editions ("Women's 78 kg", "Women's judo 78 kg category"), so the caller
+  // matches the event name on a normalised key and builds the series from these rows.
+  ListAccum<STRING> @gold;
+  Ev = SELECT e FROM Event:e WHERE e.sport == sport AND (season == "" OR e.season == season);
+  G = SELECT a FROM Ev:e -(MEDAL:m)-> Athlete:a WHERE m.medal == "gold" ACCUM e.@gold += a.name;
+  PRINT Ev[Ev.doc_id AS doc_id, Ev.event AS event, Ev.games AS games, Ev.year AS year, Ev.competitors AS competitors, Ev.nations AS nations,
+           Ev.venue AS venue, Ev.date_str AS date, Ev.@gold AS gold] AS editions;
+}
+
+CREATE OR REPLACE QUERY athlete_medals(STRING name) FOR GRAPH @G@ SYNTAX V1 {
+  // Every medal of one athlete (exact name, case-insensitive) with event and Games.
+  ListAccum<STRING> @medal;
+  Seed = {Athlete.*};
+  A = SELECT a FROM Seed:a WHERE lower(a.name) == lower(name);
+  Ev = SELECT e FROM A:a -(MEDAL_OF:m)-> Event:e ACCUM e.@medal += m.medal;
+  PRINT Ev[Ev.doc_id AS doc_id, Ev.title AS title, Ev.sport AS sport, Ev.event AS event, Ev.games AS games,
+           Ev.year AS year, Ev.@medal AS medal] AS medals;
+}
+
+CREATE OR REPLACE QUERY repeat_champions(STRING sport, STRING season = "", INT min_games = 2) FOR GRAPH @G@ SYNTAX V1 {
+  // Athletes with GOLD at min_games or more different Games in one sport: rows "athlete|event|games".
+  // The caller groups the rows by a normalised event key, because event names are spelled differently across editions.
+  // A team is stored under its combined name, so team events repeat only when that combined name repeats.
+  MapAccum<STRING, SetAccum<STRING>> @@games_of;     // athlete -> Games with a gold
+  MapAccum<STRING, SetAccum<STRING>> @@wins_of;      // athlete -> "event|games"
+  ListAccum<STRING> @@rows;
+  Ev = SELECT e FROM Event:e WHERE e.sport == sport AND (season == "" OR e.season == season);
+  A = SELECT a FROM Ev:e -(MEDAL:m)-> Athlete:a WHERE m.medal == "gold"
+      ACCUM @@games_of += (a.name -> e.games), @@wins_of += (a.name -> e.event + "|" + e.games);
+  FOREACH (n, gs) IN @@games_of DO
+    IF gs.size() >= min_games THEN
+      FOREACH w IN @@wins_of.get(n) DO @@rows += n + "|" + w; END;
+    END;
+  END;
+  PRINT @@rows AS rows;
+}
+
+CREATE OR REPLACE QUERY chunk_vector_search(LIST<FLOAT> qv, INT k = 8) FOR GRAPH @G@ SYNTAX V2 {
+  // Native TigerGraph vector search over Chunk.emb (cosine). The vertex list is NOT ordered by distance: the caller sorts by the map.
+  MapAccum<VERTEX, FLOAT> @@dist;
+  Res = vectorSearch({Chunk.emb}, qv, k, {distance_map: @@dist});
+  PRINT Res[Res.doc_id AS doc_id, Res.idx AS idx];
+  PRINT @@dist AS distances;
+}
+
+CREATE OR REPLACE QUERY source_chunk_vector_search(LIST<FLOAT> qv, INT k = 8) FOR GRAPH @G@ SYNTAX V2 {
+  // Same, restricted to chunks of source-record documents (Doc.is_source_record = 1) inside TigerGraph.
+  MapAccum<VERTEX, FLOAT> @@dist;
+  Docs = SELECT d FROM Doc:d WHERE d.is_source_record == 1;
+  Cand = SELECT c FROM Docs:d -(HAS_CHUNK>)- Chunk:c;
+  Res = vectorSearch({Chunk.emb}, qv, k, {candidate_set: Cand, distance_map: @@dist});
+  PRINT Res[Res.doc_id AS doc_id, Res.idx AS idx];
+  PRINT @@dist AS distances;
+}
+
+CREATE OR REPLACE QUERY events_filter(STRING sport = "", STRING games = "", INT year = 0, STRING season = "", INT with_medals = 0) FOR GRAPH @G@ SYNTAX V1 {
+  // Events matching the exact sport / games / year / season filters (empty = no filter), optionally with their medallists.
+  // Fuzzy conditions (venue, date, title substring, competitor thresholds) are applied by the caller on this much smaller set.
+  ListAccum<STRING> @medals;
+  Ev = SELECT e FROM Event:e
+       WHERE (sport == "" OR e.sport == sport) AND (games == "" OR e.games == games)
+         AND (year == 0 OR e.year == year) AND (season == "" OR e.season == season);
+  IF with_medals != 0 THEN
+    M = SELECT e FROM Ev:e -(MEDAL:m)-> Athlete:a ACCUM e.@medals += (m.medal + ": " + a.name + " (" + m.noc + ")");
+  END;
+  PRINT Ev[Ev.doc_id AS doc_id, Ev.title AS title, Ev.sport AS sport, Ev.event AS event, Ev.games AS games, Ev.year AS year,
+           Ev.venue AS venue, Ev.date_str AS date, Ev.competitors AS competitors, Ev.nations AS nations, Ev.@medals AS medals] AS events;
+}
+
+CREATE OR REPLACE QUERY doc_facts(STRING doc_id) FOR GRAPH @G@ SYNTAX V1 {
+  // Every infobox fact of one document (all infobox blocks), in document order.
+  Seed = {Doc.*};
+  D = SELECT d FROM Seed:d WHERE d.doc_id == doc_id;
+  F = SELECT f FROM D:d -(HAS_FACT)- Fact:f;
+  PRINT F[F.infobox AS infobox, F.fkey AS key, F.fvalue AS value, F.value_num AS value_num, F.currency AS currency, F.ord AS ord] AS facts;
+}
+
+CREATE OR REPLACE QUERY find_docs_by_fact(STRING fkey, STRING value_contains = "", STRING infobox = "", DOUBLE min_num = -1.0, INT limit_n = 200) FOR GRAPH @G@ SYNTAX V1 {
+  // Documents having a fact with this key (e.g. "director", "budget", "predecessor") whose value contains the text.
+  // Matching is case-insensitive. Numeric facts (money) also carry value_num and currency.
+  SetAccum<STRING> @@seen;
+  Seed = {Fact.*};
+  F = SELECT f FROM Seed:f
+      WHERE f.fkey == fkey AND (infobox == "" OR f.infobox == infobox)
+        AND (value_contains == "" OR lower(f.fvalue) LIKE "%" + lower(value_contains) + "%")
+        AND (min_num < 0 OR f.value_num >= min_num)
+      LIMIT limit_n;
+  PRINT F[F.doc_id AS doc_id, F.infobox AS infobox, F.fkey AS key, F.fvalue AS value, F.value_num AS value_num, F.currency AS currency] AS facts;
+}
+
+CREATE OR REPLACE QUERY source_docs_about(SET<STRING> event_ids, SET<STRING> athletes) FOR GRAPH @G@ SYNTAX V1 {
+  // Source records (is_source_record = 1) linked by ABOUT / ABOUT_ATHLETE to the given events or athletes, with the
+  // entities each one is linked to, and the event article (IS_EVENT) of each linked event for context.
+  MapAccum<STRING, SetAccum<STRING>> @@linked;       // doc_id -> "event:<id>" / "athlete:<name>"
+  Ev = SELECT e FROM Event:e WHERE e.doc_id IN event_ids;
+  Ath = SELECT a FROM Athlete:a WHERE a.name IN athletes;
+  D1 = SELECT d FROM Ev:e -(ABOUT)- Doc:d WHERE d.is_source_record == 1 ACCUM @@linked += (d.doc_id -> "event:" + e.doc_id);
+  D2 = SELECT d FROM Ath:a -(ABOUT_ATHLETE)- Doc:d WHERE d.is_source_record == 1 ACCUM @@linked += (d.doc_id -> "athlete:" + a.name);
+  D = D1 UNION D2;
+  AllDocs = {Doc.*};
+  Art = SELECT d FROM AllDocs:d -(IS_EVENT)-> Event:e WHERE e.doc_id IN event_ids;
+  PRINT D[D.doc_id AS doc_id, D.title AS title, D.source AS source, D.source_type AS source_type, D.published AS published,
+          D.authority_tier AS authority_tier, D.tier_reason AS tier_reason, D.effective_time AS effective_time] AS docs;
+  PRINT Art[Art.doc_id AS doc_id, Art.title AS title] AS event_articles;
+  PRINT @@linked AS linked;
+}
+
+CREATE OR REPLACE QUERY claims_about(STRING event_id = "", STRING subject_contains = "") FOR GRAPH @G@ SYNTAX V1 {
+  // Claims (subject, predicate, slot, value) about an event or a subject, with their source record, authority tier,
+  // effective time and status (current / superseded / disputed), plus the SUPERSEDES and DISPUTES relations among them.
+  ListAccum<STRING> @@rels;
+  Seed = {Claim.*};
+  C = SELECT c FROM Seed:c
+      WHERE (event_id != "" AND c.event_id == event_id)
+         OR (subject_contains != "" AND lower(c.subject_key) LIKE "%" + lower(subject_contains) + "%");
+  S = SELECT t FROM C:s -(SUPERSEDES:e)-> Claim:t ACCUM @@rels += s.claim_id + "|SUPERSEDES|" + t.claim_id;
+  X = SELECT t FROM C:s -(DISPUTES:e)- Claim:t ACCUM @@rels += s.claim_id + "|DISPUTES|" + t.claim_id;
+  PRINT C[C.claim_id AS claim_id, C.doc_id AS doc_id, C.subject AS subject, C.event_id AS event_id, C.predicate AS predicate,
+          C.slot AS slot, C.value AS value, C.valid_from AS valid_from, C.valid_until AS valid_until,
+          C.effective_utc AS effective_utc, C.published_utc AS published_utc, C.authority_tier AS authority_tier,
+          C.kind AS kind, C.status AS status] AS claims;
+  PRINT @@rels AS relations;
+}
+
+CREATE OR REPLACE QUERY docs_exist(SET<STRING> ids) FOR GRAPH @G@ SYNTAX V1 {
+  // Which of the given document ids exist as Doc vertices: one call to verify all the citations of an answer.
+  D = SELECT d FROM Doc:d WHERE d.doc_id IN ids;
+  PRINT D[D.doc_id AS doc_id] AS docs;
+}

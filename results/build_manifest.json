@@ -1,0 +1,13 @@
+{
+  "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+  "corpus_file": "corpus.jsonl",
+  "documents": 3530,
+  "chunks": 18555,
+  "chunks_sha256": "96a1f584dd1aee7d519c222cd3cb12395cdce28f1e71743043f8d4e97cdf2490",
+  "embedding_model": "gemini-embedding-001",
+  "embedding_dim": 768,
+  "index_rows": 18555,
+  "schema_version": "r2.3",
+  "code_revision": "024c4b6-dirty",
+  "built_at": "2026-12-09T18:14:18+00:00"
+}

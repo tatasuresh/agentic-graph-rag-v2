@@ -1,0 +1,36 @@
+{
+  "graph": "AgenticOlympicGraph",
+  "vertices": {
+    "Claim": 93,
+    "Fact": 14640,
+    "Nation": 145,
+    "Athlete": 6739,
+    "Venue": 382,
+    "Chunk": 18555,
+    "Doc": 3530,
+    "Event": 2702,
+    "Games": 23,
+    "Sport": 48
+  },
+  "edges": {
+    "HAS_CHUNK": 18555,
+    "IS_EVENT": 2702,
+    "IN_GAMES": 2702,
+    "IN_SPORT": 2702,
+    "HELD_AT": 2587,
+    "MEDAL": 8456,
+    "MEDAL_NATION": 7722,
+    "PREV_GAMES": 21,
+    "PREV_EDITION": 1904,
+    "HAS_FACT": 14640,
+    "MEDAL_OF": 8456,
+    "ABOUT": 41,
+    "ABOUT_ATHLETE": 38,
+    "CLAIM_FROM": 93,
+    "CLAIM_ABOUT": 85,
+    "SUPERSEDES": 13,
+    "DISPUTES": 8
+  },
+  "vertices_total": 46857,
+  "edges_total": 70725
+}

@@ -1,0 +1,44 @@
+{
+  "accuracy_pct": 90.0,
+  "questions": 50,
+  "scored": 50,
+  "judge_failures": [],
+  "missing_answer_lines": [],
+  "method": "per-fact LLM judge (claude-opus-5-5, anthropic) plus status check in code; strict: status, recall and precision must all be 1",
+  "judge_model": "claude-opus-5-5",
+  "judge_provider": "anthropic",
+  "judge_independent_of_system_model": true,
+  "status_accuracy_pct": 98.0,
+  "mean_fact_f1": 0.987,
+  "mean_citation_recall": 0.928,
+  "mean_citation_precision": 0.908,
+  "by_style": {
+    "list": {
+      "correct": 12,
+      "total": 13
+    },
+    "not_in_corpus": {
+      "correct": 4,
+      "total": 4
+    },
+    "object": {
+      "correct": 13,
+      "total": 14
+    },
+    "partial": {
+      "correct": 1,
+      "total": 2
+    },
+    "single_value": {
+      "correct": 15,
+      "total": 17
+    }
+  },
+  "by_failure_reason": {
+    "extra_items": 1,
+    "none": 2,
+    "missing_items": 1,
+    "wrong_status": 1
+  },
+  "manual_overrides_applied": []
+}

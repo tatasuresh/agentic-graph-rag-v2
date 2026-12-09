@@ -1,0 +1,35 @@
+{
+  "questions_file": "questions_hidden.jsonl",
+  "started_utc": "2026-12-09T19:22:54+00:00",
+  "wall_clock_s": 951.9,
+  "workers": 1,
+  "questions": 50,
+  "rerun_failed": false,
+  "failed_qids": [],
+  "models": {
+    "chat": "gemini-3.5-flash",
+    "embedding": "gemini-embedding-001",
+    "embedding_dim": "768"
+  },
+  "settings": {
+    "temperature": 0.0,
+    "seed": 7,
+    "thinking_budget": "256",
+    "max_steps": 10,
+    "vector_backend": "tigergraph"
+  },
+  "prices_usd_per_m_tokens": {
+    "input": "0.75",
+    "output": "3.75",
+    "embedding": "0.15",
+    "as_of": "unspecified"
+  },
+  "build": {
+    "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+    "chunks": 18555,
+    "embedding_model": "gemini-embedding-001",
+    "schema_version": "r2.3",
+    "code_revision": "024c4b6-dirty"
+  },
+  "run_code_revision": "024c4b6-dirty"
+}

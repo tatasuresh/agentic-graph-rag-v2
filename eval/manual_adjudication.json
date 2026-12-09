@@ -1,0 +1,4 @@
+{
+  "about": "Reviewed overrides for semantic cases the LLM judge gets wrong. Add one entry per question after reading the answer: {\"r2-pub-000\": {\"correct\": true, \"reason\": \"why\"}}. Applied last by eval/judge_round2.py and listed in the accuracy report.",
+  "overrides": {}
+}

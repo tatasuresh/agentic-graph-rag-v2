@@ -1,0 +1,120 @@
+# MedalMindAgent, Round 2
+
+An agent that answers questions about Olympic Games, film and politician infoboxes, and fictional Los Angeles 2028
+source records, over a corpus where facts evolve, conflict or are missing. It queries a **TigerGraph Savanna** graph to
+find the answer, weighs sources by authority and time, and says `partial` or `not_in_corpus` instead of inventing.
+
+Models: Google Gemini through the `google-genai` SDK (chat `gemini-3.5-flash`, embeddings `gemini-embedding-001`, 768
+dimensions; see `.env.example`). Round 1 (OpenAI models, RAG / GraphRAG / adaptive baselines) is kept for history in
+[`archive/round1/`](archive/round1/README.md) and is not part of this submission.
+
+## Run it
+
+```bash
+python -m venv .venv && .venv/Scripts/pip install -r requirements.lock     # .venv/bin on Linux/macOS; Python from .python-version
+cp .env.example .env            # Gemini key, prices, TigerGraph Savanna host / user / password / graph
+./build.sh corpus.jsonl         # preflight, schema, queries, classify sources, load graph, embeddings, manifest, graph_counts.json
+./run.sh questions_public.jsonl answers_public.jsonl
+./run.sh questions_hidden.jsonl answers_hidden.jsonl      # also writes metrics.json once both answer files exist
+python -m eval.judge_round2 questions_public.jsonl answers_public.jsonl   # writes answers_public.accuracy.json, read by metrics.py
+```
+
+Windows without Git Bash or WSL: `python -m medalmind build corpus.jsonl` and `python -m medalmind run questions.jsonl answers.jsonl`
+do the same. Tests (no network, no TigerGraph): `pip install -r requirements-dev.txt && python -m pytest tests -q`, and
+`python tests/smoke_test.py` for the answer contract end to end with faked services.
+
+`./run.sh` first runs `preflight.py` (configuration present, TigerGraph answering; it wakes a suspended Savanna workspace when
+`TG_WORKGROUP` and `TG_WORKSPACE` are set). It exits 1 if any question hit a system error (a provider or TigerGraph outage);
+those lines are written with `status: "error"` and an `error` field, never as an answer. Fix the cause and run
+`./run.sh ... --rerun-failed`, which re-answers only those lines with the same system and settings.
+
+**Outputs.** `answers_*.jsonl` (one line per question: `qid, status, answer, explanation, citations, input_tokens,
+output_tokens, latency_ms, trace`), `answers_*.jsonl.manifest.json` (wall-clock time, workers, models, dated prices, corpus
+hash, code revision), `logs/answers_*.tg_query_log.jsonl` (one line per TigerGraph call), `metrics.json`,
+`graph_counts.json`, `results/build_manifest.json`.
+
+## How a question is answered
+
+```
+corpus.jsonl ──> ingest ──> TigerGraph  Doc, Chunk(+768-d vector), Event, Games, Sport, Venue, Athlete, Nation, Fact, Claim
+                                          edges: HAS_CHUNK IS_EVENT IN_GAMES IN_SPORT HELD_AT MEDAL MEDAL_NATION MEDAL_OF
+                                                 PREV_GAMES PREV_EDITION HAS_FACT ABOUT ABOUT_ATHLETE CLAIM_FROM CLAIM_ABOUT
+                                                 SUPERSEDES DISPUTES
+question ──> orchestrator LLM (function calling, max 10 steps) ──> tools ──> TigerGraph
+                  ▲                                                  │
+                  └──────────────── tool results ◄───────────────────┘
+             finish(status, answer, explanation, doc_ids, found_facts, missing_facts, conflicts)
+                  └─> evidence gate ─> citation checker ─> verify_citations (TigerGraph) ─> answer line + trace
+```
+
+**Documents become graph data deterministically where possible.** Olympic infoboxes become typed `Event` vertices with
+`MEDAL` edges (no LLM); other infoboxes become `Fact` vertices. For the 39 LA 2028 source records a classifier LLM
+(temperature 0, `ingest/source_classify.py`) assigns an authority tier and extracts typed claims; its result is committed
+in `ingest/source_manifest.json` (keyed by a hash of the rubric and text), so a rebuild costs nothing and is reproducible.
+
+**Tools** (owned by named agents; each runs TigerGraph work):
+
+| Agent | Tool | TigerGraph |
+|---|---|---|
+| EntityLinker | `link_entity` | vertex lookups |
+| Aggregator | `find_events`, `medals_by_nation`, `event_series`, `repeat_champions` | installed queries `events_filter`, `medals_by_nation`, `event_series`, `repeat_champions` |
+| GraphTraverser | `athlete_medals`, `get_event`, `previous_games` | `athlete_medals`, edge traversals |
+| FactFinder | `doc_facts`, `find_docs_by_fact` | `doc_facts`, `find_docs_by_fact` |
+| Retriever | `vector_search`, `get_chunks` | native vector search `chunk_vector_search` fused with BM25 (numpy fallback, always recorded in the trace) |
+| SourceInspector | `source_records`, `claims_about` | `source_docs_about`, `source_chunk_vector_search`, `claims_about` |
+| EvidenceEvaluator | `check_evidence` | none (LLM) |
+
+**Source authority.** Each source record has a tier (1 official, signed or certified; 2 registration or entry; 3 published
+schedule or bulletin; 4 automated, provisional or draft; 5 news; 6 blog, fan, email or third party), a UTC effective time and
+typed claims (subject, predicate, slot, value, kind). `Claim` vertices are linked `SUPERSEDES` (a final claim from a more
+authoritative source, or a later one at equal authority) or `DISPUTES` (equal authority, equal or unknown time, different
+value). The agent is told to prefer the surviving claim, to report disputes as `partial`, and to keep scheduled versus
+actual and at-Games versus current separate. Times in other time zones are normalised to UTC in code.
+
+**Honesty rules, enforced in code, not trusted from the model** (`pipelines/agentic.py`, `pipelines/evidence.py`):
+`not_in_corpus` needs a TigerGraph lookup and a text search in the trace; `partial` needs a stated gap or conflict;
+`answered` needs a citation. A rejected `finish` is returned to the agent with the reason (at most twice). Citations come only
+from a claim-level ledger: an id must have appeared in a tool result of this run, must share content with the claim it
+supports, and must not be contradicted by its passage (an adjudication call, made only for source-record questions or a thin
+ledger); then it is verified as a `Doc` vertex in TigerGraph. For an aggregate answer with no supported citation, up to five
+contributing rows of the aggregate result are cited.
+
+**No question-specific logic.** The question text only goes to the LLM: no regex on its wording, no question ids, no stored
+answers (`tests/test_hygiene.py` checks the code for qids and regexes applied to the question).
+
+## Trace, query log and metrics
+
+One trace step per orchestrator turn and per tool call; every TigerGraph call is its own step (`tigergraph: true`, `query`,
+`params`, `rows`, `ms`, `ts`, `parent_step`) and has a line with the same qid, step number and timestamp in the query log.
+Failed TigerGraph calls and model attempts are recorded too (`error`, `retry_wait_ms`, `attempts`); a question retried after a
+system error keeps the tokens and time of the failed attempt, with the wait as its own step. `reconcile.py` checks that
+tokens, step times and the query log agree, and `metrics.py` reports the result as `trace_checks`.
+
+`answers_with_tigergraph_step` counts any answer with a TigerGraph call; `answers_with_substantive_tigergraph_step` counts
+answers where TigerGraph did lookup, query or source work and not only the final `verify_citations` check. Quote the second.
+
+**Accuracy.** `eval/judge_round2.py` scores all public questions per fact (recall and precision, status checked in code,
+the gap checked for `partial`, citations against the reference documents) and reports accuracy by question style and failure
+reason. Set `JUDGE_MODEL` to a model other than the system model (a `claude-*` model uses the Anthropic API and `ANTHROPIC_API_KEY`; judging only, never answering); if unset the report says the judge is not independent.
+Reviewed overrides go in `eval/manual_adjudication.json`. Hidden accuracy is `null`.
+
+## Measured efficiency
+
+Development run on the 50 public questions (`results/dev_run5.jsonl`, 4 parallel workers, development judge 49/50): mean 28.7k
+tokens per question (27.4k input, 1.2k output), mean latency 21.3 s, 10.7 trace steps per question. Latency under parallel
+workers includes contention; the submission runs use `WORKERS=1`. These are development numbers: the final figures, with cost
+from the dated prices in `.env`, are in `metrics.json` and the run manifests of the submitted runs.
+
+## Reproducibility and limits
+
+- Temperature 0 and a fixed seed (`LLM_SEED`), exact model names in the run manifest. Model output can still vary slightly
+  between calls; the committed classification manifest removes the largest source of variation (graph content).
+- `results/build_manifest.json` records the corpus hash, counts, embedding model and dimension, schema version and code
+  revision; the agent refuses to answer if it does not match (a changed corpus, another model, a stale index). To rebuild from a
+  changed corpus without stale data: `python -m ingest.load_graph --rebuild --confirm-graph <graph name> --corpus corpus.jsonl`
+  (deletes all graph data).
+- Claim extraction by the classifier is noisy for some records (a few mis-typed predicates); a source record that names no
+  sport and shares a venue with several events stays unlinked.
+- Team medals are stored under combined names, so questions that mix individual and team medals can over- or under-count.
+
+Corpus text is derived from English Wikipedia (CC BY-SA 4.0); the Los Angeles 2028 records are synthetic.

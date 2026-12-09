@@ -1,0 +1,4 @@
+* text=auto
+*.jsonl -text
+*.sh text eol=lf
+*.gsql text eol=lf

@@ -1,0 +1,197 @@
+{
+  "public": {
+    "questions": 50,
+    "accuracy_pct": 90.0,
+    "accuracy_method": "per-fact LLM judge (claude-opus-5-5, anthropic) plus status check in code; strict: status, recall and precision must all be 1",
+    "accuracy_detail": {
+      "questions": 50,
+      "scored": 50,
+      "judge_failures": [],
+      "missing_answer_lines": [],
+      "judge_model": "claude-opus-5-5",
+      "judge_provider": "anthropic",
+      "judge_independent_of_system_model": true,
+      "status_accuracy_pct": 98.0,
+      "mean_fact_f1": 0.987,
+      "mean_citation_recall": 0.928,
+      "mean_citation_precision": 0.908,
+      "by_style": {
+        "list": {
+          "correct": 12,
+          "total": 13
+        },
+        "not_in_corpus": {
+          "correct": 4,
+          "total": 4
+        },
+        "object": {
+          "correct": 13,
+          "total": 14
+        },
+        "partial": {
+          "correct": 1,
+          "total": 2
+        },
+        "single_value": {
+          "correct": 15,
+          "total": 17
+        }
+      },
+      "by_failure_reason": {
+        "extra_items": 1,
+        "none": 2,
+        "missing_items": 1,
+        "wrong_status": 1
+      },
+      "manual_overrides_applied": []
+    },
+    "status_counts": {
+      "answered": 45,
+      "partial": 1,
+      "not_in_corpus": 4
+    },
+    "not_in_corpus_answers": 4,
+    "system_errors": 0,
+    "input_tokens_total": 1184507,
+    "output_tokens_total": 50707,
+    "tokens_per_question_avg": 24704,
+    "latency_ms_avg": 14738,
+    "latency_ms_p50": 13628,
+    "latency_ms_p95": 29813,
+    "llm_calls_per_question_avg": 5.02,
+    "tigergraph_queries_per_question_avg": 6.94,
+    "trace_steps_per_question_avg": 17.66,
+    "answers_with_tigergraph_step": 50,
+    "answers_with_substantive_tigergraph_step": 50,
+    "answers_with_citations": 46,
+    "total_run_time_s": 736.9,
+    "total_run_time_source": "wall clock of the whole run (run manifest)",
+    "sum_of_question_latencies_s": 737,
+    "workers": 1,
+    "failed_questions": [],
+    "trace_checks": {
+      "ok": true,
+      "query_log_checked": true,
+      "problems": []
+    },
+    "run": {
+      "questions_file": "questions_public.jsonl",
+      "started_utc": "2026-12-09T19:41:53+00:00",
+      "wall_clock_s": 736.9,
+      "workers": 1,
+      "questions": 50,
+      "rerun_failed": false,
+      "failed_qids": [],
+      "models": {
+        "chat": "gemini-3.5-flash",
+        "embedding": "gemini-embedding-001",
+        "embedding_dim": "768"
+      },
+      "settings": {
+        "temperature": 0.0,
+        "seed": 7,
+        "thinking_budget": "256",
+        "max_steps": 10,
+        "vector_backend": "tigergraph"
+      },
+      "prices_usd_per_m_tokens": {
+        "input": "0.75",
+        "output": "3.75",
+        "embedding": "0.15",
+        "as_of": "unspecified"
+      },
+      "build": {
+        "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+        "chunks": 18555,
+        "embedding_model": "gemini-embedding-001",
+        "schema_version": "r2.3",
+        "code_revision": "024c4b6-dirty"
+      },
+      "run_code_revision": "024c4b6-dirty"
+    },
+    "embed_tokens_total": 452,
+    "cached_input_tokens_total": 385815,
+    "cost_usd_total": 1.0783,
+    "price_usd_per_m_tokens": {
+      "input": 0.75,
+      "output": 3.75,
+      "embedding": 0.15
+    }
+  },
+  "hidden": {
+    "questions": 50,
+    "accuracy_pct": null,
+    "status_counts": {
+      "answered": 44,
+      "partial": 1,
+      "not_in_corpus": 5
+    },
+    "not_in_corpus_answers": 5,
+    "system_errors": 0,
+    "input_tokens_total": 1570642,
+    "output_tokens_total": 65097,
+    "tokens_per_question_avg": 32715,
+    "latency_ms_avg": 19039,
+    "latency_ms_p50": 16198,
+    "latency_ms_p95": 36876,
+    "llm_calls_per_question_avg": 5.52,
+    "tigergraph_queries_per_question_avg": 7.82,
+    "trace_steps_per_question_avg": 19.54,
+    "answers_with_tigergraph_step": 50,
+    "answers_with_substantive_tigergraph_step": 50,
+    "answers_with_citations": 45,
+    "total_run_time_s": 951.9,
+    "total_run_time_source": "wall clock of the whole run (run manifest)",
+    "sum_of_question_latencies_s": 952,
+    "workers": 1,
+    "failed_questions": [],
+    "trace_checks": {
+      "ok": true,
+      "query_log_checked": true,
+      "problems": []
+    },
+    "run": {
+      "questions_file": "questions_hidden.jsonl",
+      "started_utc": "2026-12-09T19:22:54+00:00",
+      "wall_clock_s": 951.9,
+      "workers": 1,
+      "questions": 50,
+      "rerun_failed": false,
+      "failed_qids": [],
+      "models": {
+        "chat": "gemini-3.5-flash",
+        "embedding": "gemini-embedding-001",
+        "embedding_dim": "768"
+      },
+      "settings": {
+        "temperature": 0.0,
+        "seed": 7,
+        "thinking_budget": "256",
+        "max_steps": 10,
+        "vector_backend": "tigergraph"
+      },
+      "prices_usd_per_m_tokens": {
+        "input": "0.75",
+        "output": "3.75",
+        "embedding": "0.15",
+        "as_of": "unspecified"
+      },
+      "build": {
+        "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+        "chunks": 18555,
+        "embedding_model": "gemini-embedding-001",
+        "schema_version": "r2.3",
+        "code_revision": "024c4b6-dirty"
+      },
+      "run_code_revision": "024c4b6-dirty"
+    },
+    "embed_tokens_total": 476,
+    "cached_input_tokens_total": 628984,
+    "cost_usd_total": 1.4218,
+    "price_usd_per_m_tokens": {
+      "input": 0.75,
+      "output": 3.75,
+      "embedding": 0.15
+    }
+  }
+}

@@ -1,0 +1,15 @@
+/.env
+.venv/
+__pycache__/
+results/*.npy
+results/chunks.jsonl
+results/*.log
+results/*.err
+~$*
+_arch.html
+build.log
+embed.log
+results/dev_*
+results/r2dev/
+results/load_graph_*.log
+results/embed_build.log
